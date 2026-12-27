@@ -3,18 +3,23 @@ package melonslise.locks.common.item;
 import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.List;
 
+import it.unimi.dsi.fastutil.objects.Object2IntMap.Entry;
 import melonslise.locks.Locks;
 import melonslise.locks.common.config.LocksServerConfig;
 import melonslise.locks.common.init.LocksEnchantments;
 import melonslise.locks.common.init.LocksTagHelper;
 import melonslise.locks.common.init.LockTypeRegistry;
 import melonslise.locks.common.util.ItemStackNbt;
+import melonslise.locks.common.util.LockPickRepair;
 import melonslise.locks.common.util.Lockable;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -23,7 +28,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.EventHooks;
@@ -96,6 +103,59 @@ public class LockPickItem extends Item
 	}
 
 	/**
+	 * Two lock picks can be combined when they are the same item and both carry wear. Requiring
+	 * damage on both mirrors vanilla tool repair: two pristine picks have nothing to gain.
+	 * Stack counts are deliberately ignored so a stack of worn picks can be combined one pair at
+	 * a time in the crafting grid or on a grindstone.
+	 */
+	public static boolean canCombine(ItemStack first, ItemStack second)
+	{
+		return !first.isEmpty() && !second.isEmpty()
+			&& first.getItem() == second.getItem()
+			&& first.getItem() instanceof LockPickItem
+			&& usesDurability(first)
+			&& usesDurability(second)
+			&& getPickDamage(first) > 0
+			&& getPickDamage(second) > 0;
+	}
+
+	/**
+	 * Combines the durability of two worn lock picks with the same 5% bonus vanilla tool repair
+	 * grants. Non-curse enchantments are stripped, exactly like vanilla crafting and grindstone
+	 * repair; other item data from the first pick (such as a custom name) is preserved.
+	 */
+	public static ItemStack combine(ItemStack first, ItemStack second)
+	{
+		if(!canCombine(first, second))
+			return ItemStack.EMPTY;
+
+		int maxDamage = Math.max(getMaxPickDamage(first), getMaxPickDamage(second));
+		int damage = LockPickRepair.combineDamage(maxDamage, getPickDamage(first), getPickDamage(second));
+		ItemStack result = first.copyWithCount(1);
+		if(damage > 0)
+			setPickDamage(result, damage);
+		else
+			clearPickDamage(result);
+
+		ItemEnchantments.Mutable curses = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+		copyCurses(curses, EnchantmentHelper.getEnchantmentsForCrafting(first));
+		copyCurses(curses, EnchantmentHelper.getEnchantmentsForCrafting(second));
+		ItemEnchantments cursesOnly = curses.toImmutable();
+		if(cursesOnly.isEmpty())
+			result.remove(DataComponents.ENCHANTMENTS);
+		else
+			result.set(DataComponents.ENCHANTMENTS, cursesOnly);
+		return result;
+	}
+
+	private static void copyCurses(ItemEnchantments.Mutable target, ItemEnchantments source)
+	{
+		for(Entry<Holder<Enchantment>> entry : source.entrySet())
+			if(entry.getKey().is(EnchantmentTags.CURSE))
+				target.upgrade(entry.getKey(), entry.getIntValue());
+	}
+
+	/**
 	 * Damages exactly one pick and reports whether that pick broke.
 	 *
 	 * Damage is stored on an ItemStack, not on an individual item within it. Keeping a damaged multi-item
@@ -163,7 +223,7 @@ public class LockPickItem extends Item
 		return false;
 	}
 
-	private static void setPickDamage(ItemStack stack, int damage)
+	public static void setPickDamage(ItemStack stack, int damage)
 	{
 		ItemStackNbt.updateCustomData(stack, nbt -> nbt.putInt(KEY_DAMAGE, Math.max(0, damage)));
 	}
@@ -240,6 +300,15 @@ public class LockPickItem extends Item
 	public boolean isValidRepairItem(ItemStack toRepair, ItemStack repair)
 	{
 		return isNetheriteLockPick(toRepair) && repair.is(Items.NETHERITE_INGOT) || super.isValidRepairItem(toRepair, repair);
+	}
+
+	// Lock picks use custom wear data rather than vanilla durability, so the grindstone would
+	// otherwise refuse to accept them. Only worn picks are allowed in, mirroring vanilla tools,
+	// which cannot be placed while undamaged.
+	@Override
+	public boolean canGrindstoneRepair(ItemStack stack)
+	{
+		return usesDurability(stack) && getPickDamage(stack) > 0;
 	}
 
 	@OnlyIn(Dist.CLIENT)

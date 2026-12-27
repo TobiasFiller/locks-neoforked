@@ -66,6 +66,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.GrindstoneEvent;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -910,5 +911,39 @@ public final class LocksForgeEvents
 		if(!(event.getEntity() instanceof ServerPlayer sp))
 			return;
 		LocksCriteria.onKeyPaired(sp);
+	}
+
+	// Lock picks use custom wear data, so the vanilla grindstone cannot repair them on its own.
+	// Supplying the output here also disables vanilla's result calculation for this pair, which is
+	// what lets two differently worn picks combine where vanilla matching would reject them.
+	@SubscribeEvent
+	public static void onGrindstonePlace(GrindstoneEvent.OnPlaceItem event)
+	{
+		ItemStack top = event.getTopItem();
+		ItemStack bottom = event.getBottomItem();
+		if(LockPickItem.canCombine(top, bottom))
+			event.setOutput(LockPickItem.combine(top, bottom));
+	}
+
+	// Taking a combined pick must consume exactly one pick from each input stack. Without this the
+	// vanilla take path would clear both slots, deleting every pick in a worn stack at once.
+	@SubscribeEvent
+	public static void onGrindstoneTake(GrindstoneEvent.OnTakeItem event)
+	{
+		ItemStack top = event.getTopItem();
+		ItemStack bottom = event.getBottomItem();
+		if(!LockPickItem.canCombine(top, bottom))
+			return;
+		event.setNewTopItem(removeOne(top));
+		event.setNewBottomItem(removeOne(bottom));
+	}
+
+	private static ItemStack removeOne(ItemStack stack)
+	{
+		if(stack.getCount() <= 1)
+			return ItemStack.EMPTY;
+		ItemStack remainder = stack.copy();
+		remainder.shrink(1);
+		return remainder;
 	}
 }
