@@ -5,10 +5,12 @@
 		"sounds":
 		[
 			{
-				"name": "locks:key_ring1"
+				"name": "locks:key_ring1",
+				"attenuation_distance": 4
 			},
 			{
-				"name": "locks:key_ring2"
+				"name": "locks:key_ring2",
+				"attenuation_distance": 4
 			}
 		]
 	},
@@ -18,10 +20,12 @@
 		"sounds":
 		[
 			{
-				"name": "locks:lock.close1"
+				"name": "locks:lock.close1",
+				"attenuation_distance": 4
 			},
 			{
-				"name": "locks:lock.close2"
+				"name": "locks:lock.close2",
+				"attenuation_distance": 4
 			}
 		]
 	},
@@ -31,7 +35,8 @@
 		"sounds":
 		[
 			{
-				"name": "locks:lock.open"
+				"name": "locks:lock.open",
+				"attenuation_distance": 4
 			}
 		]
 	},
@@ -41,17 +46,19 @@
 		"sounds":
 		[
 			{
-				"name": "locks:lock.rattle"
+				"name": "locks:lock.rattle",
+				"attenuation_distance": 4
 			}
 		]
 	},
 	"pin.fail":
 	{
-		"subtitle": "locks.subtitle.pin.fail", 
+		"subtitle": "locks.subtitle.pin.fail",
 		"sounds":
 		[
 			{
-				"name": "locks:pin.fail"
+				"name": "locks:pin.fail",
+				"attenuation_distance": 4
 			}
 		]
 	},
@@ -61,10 +68,12 @@
 		"sounds":
 		[
 			{
-				"name": "locks:pin.match1"
+				"name": "locks:pin.match1",
+				"attenuation_distance": 4
 			},
 			{
-				"name": "locks:pin.match2"
+				"name": "locks:pin.match2",
+				"attenuation_distance": 4
 			}
 		]
 	},
@@ -74,10 +83,12 @@
 		"sounds":
 		[
 			{
-				"name": "locks:shock1"
+				"name": "locks:shock1",
+				"attenuation_distance": 4
 			},
 			{
-				"name": "locks:shock2"
+				"name": "locks:shock2",
+				"attenuation_distance": 4
 			}
 		]
 	}

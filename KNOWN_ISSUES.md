@@ -1,5 +1,11 @@
 # Locks Mod 1.21.1 - Known Issues
 
+## Local Sound Range (new in 1.8.4)
+
+Lock sounds were reported as audible across the server, including pin attempts and rattles from locks the listener was nowhere near. In 1.21.1 `SoundEvent.createVariableRangeEvent` is the legacy range system: `ServerLevel#playSeededSound` uses `sound.getRange(volume)`, which is `16 * volume` for volume > 1 and `16` otherwise, and `PlayerList#broadcast` sends the packet only to players of the same dimension inside that sphere. The client side then applies `SimpleSoundInstance`'s `LINEAR` attenuation with `attenuation_distance` from `sounds.json`, which defaults to `16` — so with volume 1.0 the OpenAL reference distance equals the broadcast radius and the sound plays at **full volume everywhere it is sent**, then cuts off abruptly. Any mod or config that raises playback volume widens the legacy radius too.
+
+**How it works:** `LocksSoundEvents#add` now registers every sound with `SoundEvent.createFixedRangeEvent(loc, LOCK_SOUND_RANGE)` where `LOCK_SOUND_RANGE = 8f`, so the server's radius is pinned at 8 blocks regardless of volume. Every entry in `assets/locks/sounds.json` sets `"attenuation_distance": 4`, giving a linear gain of `4 / distance` from 4 to 8 blocks so sounds fade out before the packet stops. The picker is always within interaction reach (< 5 blocks), so the lock, pin and unlock sounds remain clearly audible to the player operating the lock.
+
 ## Port-Specific Notes
 
 1. **Refmap warning in dev**: `locks.mixins.json` declares `"refmap": "locks.refmap.json"`, and Mixin logs `Reference map 'locks.refmap.json' for locks.mixins.json could not be read`. The annotation processor does not emit the file and it is **not** in the production JAR either — this warning is therefore expected in both dev and production. It is harmless, not dev-only: NeoForge 1.21.1 resolves mixin targets against the same official (Mojang) names the code is compiled with, so no remapping layer is required and the mixins apply directly (confirmed by locked chests generating correctly). Cosmetic only; no fix needed.
@@ -403,6 +409,7 @@ This also caps the tuning range: diamond must stay below netherite, and netherit
 - [ ] Key ring container UI
 - [ ] Enchantment application on locks (7 lock-side: Shocking, Sturdy, Complexity, Silent, Auto-Pick, Reinforced, Awareness)
 - [ ] Silent enchantment suppresses rattle sound
+- [ ] Lock sounds are audible to the player at the lock and fade out by ~8 blocks; a second player >8 blocks away (same dimension) hears neither the rattle nor pin attempts
 - [ ] Auto-Pick enchantment bypasses minigame at correct rates (10%/20%/30%)
 - [ ] Reinforced enchantment scales explosion resistance
 - [ ] Silent/Shocking incompatibility enforced by enchanting table

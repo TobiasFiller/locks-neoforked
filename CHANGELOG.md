@@ -1,5 +1,12 @@
 # Locks Reforged Changelog
 
+## 1.8.4
+
+### Lock sounds are strictly local
+
+- **Fixed lock sounds being heard far from the lock.** Every sound event in `LocksSoundEvents` used `createVariableRangeEvent`, the legacy 1.21.1 system whose broadcast radius scales with playback volume, and `sounds.json` omitted `attenuation_distance` (default 16). Together that meant lock clicks, rattles and pin attempts were sent at full volume up to 16 blocks away with no falloff, and any volume boost could widen the radius further. All seven events now use `SoundEvent.createFixedRangeEvent` with an 8-block hard ceiling, and every sound entry sets `attenuation_distance: 4` so they fade out before reaching that ceiling.
+- **Quiet Hand no longer changes the sound's reach.** With a fixed range, lowering the wrong-pin volume only makes it quieter; it cannot push the broadcast radius around.
+
 ## 1.8.3
 
 ### Clean dedicated-server shutdown
