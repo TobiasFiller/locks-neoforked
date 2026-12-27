@@ -9,6 +9,7 @@
 		"ChunkMapMixin",
 		"DoorBlockMixin",
 		"ExplosionDamageCalculatorMixin",
+		"ExplosionMixin",
 		"HopperBlockEntityMixin",
 		"LevelChunkMixin",
 		"LevelMixin",

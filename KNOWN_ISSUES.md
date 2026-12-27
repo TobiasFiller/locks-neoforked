@@ -12,6 +12,14 @@
 
 5. **A silent failure mode worth guarding against generally**: both bugs above (a misplaced worldgen folder, a renamed resource directory) produce no exception, no crash and no error log — the lookup simply finds nothing and the feature quietly stops running. The 1.8.0 fix for loot tables adds an explicit warning on a zero-count precompute for exactly this reason. When adding worldgen or loot JSON, confirm the feature actually *did* something rather than trusting that it loaded.
 
+## Wind Charge Trigger Protection (new in 1.8.3)
+
+Throwing a wind charge at a locked door used to open it while the lock stayed locked. Wind charges explode with `Level.ExplosionInteraction.TRIGGER` → `Explosion.BlockInteraction.TRIGGER_BLOCK`, whose `finalizeExplosion` calls `BlockState#onExplosionHit` on every position in `toBlow`; vanilla `DoorBlock`, `TrapDoorBlock`, `FenceGateBlock`, `ButtonBlock`, `LeverBlock`, `BellBlock` and `AbstractCandleBlock` all toggle their state there when `explosion.canTriggerBlocks()` is true. That path never calls `DoorBlock#setOpen` (the villager/AI guard) and never consults the explosion damage calculator (so `ExplosionDamageCalculatorMixin`'s resistance boost does nothing for it either).
+
+**How it works:** `mixin/ExplosionMixin` injects at HEAD of `Explosion#finalizeExplosion(Z)` (`remap = false`), and when `canTriggerBlocks()` is true on the server removes every locked position from `getToBlow()` via `LocksUtil.locked`. That is the single choke point for wind-charge-triggered blocks, including modded ones. Filtering before vanilla iterates `toBlow` also strips locked positions from the `ClientboundExplodePacket`'s `toBlow` list, so the client does not play block-break visuals on them. TNT, creepers and other breaking explosions use a different `BlockInteraction` and are untouched.
+
+**Verified:** `./gradlew test build` clean; dev client boots to the title screen and a dedicated server reaches `Done`, both with `Mixing ExplosionMixin from locks.mixins.json into net.minecraft.world.level.Explosion` and no mixin error (under `defaultRequire: 1` a bad target would abort loading). **In-game confirmed:** a wind charge hitting a locked door leaves it closed and the lock locked. Remaining wind-charge cases are listed below.
+
 ## Advancements & Statistics (new in 1.8.1)
 
 Two advancements ship with the mod: `locks:lockpicking/first_lock` (1 lock) and `locks:lockpicking/master_lockpicker` (100 locks, challenge frame). Both are driven by a custom criterion trigger, `locks:lock_picked`, registered in `common/init/LocksCriteria`; the trigger carries the player's lifetime `locks:locks_picked` stat so the `min` field in the advancement JSON decides the threshold instead of duplicating the counting in Java.
@@ -125,7 +133,7 @@ Locked doors are now guarded at `DoorBlock#setOpen`, the method every non-player
 
 **The closed-door invariant:** blocking future opens is not enough if the door was already open. `LocksUtil.setLocked` closes any open door inside the lockable's box before flipping the lock, and every transition — held key, key ring, Curios ring, Master Key, Awareness, Auto-Pick, completed minigame — routes through it. `LocksUtil.closeDoors` runs on *every* lock-to-locked request rather than only on a state change, because `Lock#setLocked` is idempotent and would otherwise skip a door under an already-locked lock. It guards each position with `hasChunkAt` first, since `Level#getBlockState` force-loads.
 
-**Scope, verified not guessed:** `TrapDoorBlock` and `FenceGateBlock` have no entity-facing open method in 1.20.1 — their only writers of OPEN are `use` (players, already covered) and `neighborChanged` (redstone, already covered by `LevelMixin`). There is no AI bypass for them and no mixin was added; a speculative one would be dead code plus an injection-failure risk under `defaultRequire: 1`.
+**Scope, verified not guessed:** `TrapDoorBlock` and `FenceGateBlock` have no entity-facing open method in 1.21.1 — their only non-wind-charge writers of OPEN are `use` (players, already covered) and `neighborChanged` (redstone, already covered by `LevelMixin`). They do toggle on wind-charge explosions via `onExplosionHit`, which is covered separately by `ExplosionMixin` (see "Wind Charge Trigger Protection" above). No AI bypass exists for them, so no extra mixin was added; a speculative one would be dead code plus an injection-failure risk under `defaultRequire: 1`.
 
 **Known gap (pre-existing, not fixed in 1.7.2):** mobs that *break* doors, such as zombies via `BreakDoorGoal`, are not stopped by `Protect Lockables` — that protection hangs off `BlockEvent.BreakEvent`, a player-only event. "Villager-proof" should not be read as "zombie-proof".
 
@@ -190,6 +198,10 @@ None of the following has been executed. Run before release and tick individuall
 - [ ] An ordinary unprotected door behaves exactly as vanilla
 - [ ] A modded `DoorBlock` subclass using `setOpen` is protected
 - [ ] Trapdoors and fence gates behave as vanilla (no regression from the door work)
+- [x] Wind charge at a locked door → door stays closed and lock stays locked *(in-game confirmed)*
+- [ ] Same on a double door (both halves); unlock and throw again → door opens
+- [ ] Wind charge at a locked trapdoor, fence gate, button, lever, bell and candle → none of them activates while locked, all work again after unlock
+- [ ] Wind charge near an unlocked door, and TNT/creeper near a locked door → normal vanilla behavior (no over-broad suppression)
 
 **Itemless picking**
 - [x] Generated server config contains `Allow Itemless Lock Picking = false` (verified on a fresh dedicated-server boot)
@@ -343,7 +355,7 @@ Manual QA (needs a world with Locks + Carry On; not runnable in the headless bui
 ## Testing Status
 
 ### Verified
-- [x] All 16 mixins apply successfully at runtime on both client and dedicated server (no MixinApplyError) — re-verified for 1.7.2
+- [x] All 13 mixins in `locks.mixins.json` apply successfully at runtime on both client and dedicated server (no MixinApplyError) — re-verified for 1.8.3
 - [x] Mod loads to title screen without errors
 - [x] Config files created with correct defaults
 - [x] Creative tab registered
