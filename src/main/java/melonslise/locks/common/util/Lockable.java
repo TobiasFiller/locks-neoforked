@@ -7,6 +7,7 @@ import java.util.Observer;
 
 import melonslise.locks.common.init.LocksCapabilities;
 import melonslise.locks.common.item.LockItem;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -100,19 +101,31 @@ public class Lockable extends Observable implements Observer
 
 	public static Lockable fromNbt(CompoundTag nbt)
 	{
+		return fromNbt(ItemStackNbt.fallbackRegistries(), nbt);
+	}
+
+	// Pass the provider the storage or packet context already holds: the lock stack's components can name
+	// registry entries (enchantments), which RegistryAccess.EMPTY cannot resolve. See ItemStackNbt#fallbackRegistries.
+	public static Lockable fromNbt(HolderLookup.Provider provider, CompoundTag nbt)
+	{
 		int trIdx = nbt.getByte(KEY_TRANSFORM) & 0xFF;
 		Transform[] transforms = Transform.values();
 		Transform tr = trIdx < transforms.length ? transforms[trIdx] : transforms[0];
-		return new Lockable(Cuboid6i.fromNbt(nbt.getCompound(KEY_BB)), Lock.fromNbt(nbt.getCompound(KEY_LOCK)), tr, ItemStackNbt.parse(net.minecraft.core.RegistryAccess.EMPTY, nbt.getCompound(KEY_STACK)), nbt.getInt(KEY_ID));
+		return new Lockable(Cuboid6i.fromNbt(nbt.getCompound(KEY_BB)), Lock.fromNbt(nbt.getCompound(KEY_LOCK)), tr, ItemStackNbt.parse(provider, nbt.getCompound(KEY_STACK)), nbt.getInt(KEY_ID));
 	}
 
 	public static CompoundTag toNbt(Lockable lkb)
+	{
+		return toNbt(ItemStackNbt.fallbackRegistries(), lkb);
+	}
+
+	public static CompoundTag toNbt(HolderLookup.Provider provider, Lockable lkb)
 	{
 		CompoundTag nbt = new CompoundTag();
 		nbt.put(KEY_BB, Cuboid6i.toNbt(lkb.bb));
 		nbt.put(KEY_LOCK, Lock.toNbt(lkb.lock));
 		nbt.putByte(KEY_TRANSFORM, (byte) lkb.tr.ordinal());
-		nbt.put(KEY_STACK, ItemStackNbt.save(net.minecraft.core.RegistryAccess.EMPTY, lkb.stack));
+		nbt.put(KEY_STACK, ItemStackNbt.save(provider, lkb.stack));
 		nbt.putInt(KEY_ID, lkb.id);
 		return nbt;
 	}

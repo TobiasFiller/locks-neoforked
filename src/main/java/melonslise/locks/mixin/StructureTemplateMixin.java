@@ -1,8 +1,8 @@
 package melonslise.locks.mixin;
 
 import java.util.ArrayList;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 import javax.annotation.Nullable;
 
@@ -20,10 +20,10 @@ import melonslise.locks.common.util.Cuboid6i;
 import melonslise.locks.common.util.Lock;
 import melonslise.locks.common.util.Lockable;
 import melonslise.locks.common.util.LockableInfo;
-import melonslise.locks.common.util.LocksThreadUtil;
 import melonslise.locks.common.util.LocksUtil;
 import melonslise.locks.common.util.LocksWorldAccess;
 import melonslise.locks.common.util.Transform;
+import melonslise.locks.common.worldgen.ChunkLockWriter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
@@ -31,6 +31,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -71,11 +72,19 @@ public class StructureTemplateMixin
 		}
 	}
 
-	// Second return
+	// Second return: the one that reports a successful placement. (The first is the early "no palette" return,
+	// the third the failure return.)
+	//
+	// This runs on a chunk-generation worker while the chunks involved are still ProtoChunks, so the lockables
+	// must NOT go through LockableHandler#add here: it was previously deferred to the next server tick, but the
+	// chunk is still being generated then (its promotion to a LevelChunk is queued behind the lighting step),
+	// so getChunkNow returned null and every lock was silently dropped. That is why locks captured in a structure
+	// template appeared when the template was loaded by hand into loaded terrain, but never when the structure
+	// generated naturally. ChunkLockWriter stores them the same way world-generated chest locks are stored.
 	@Inject(at = @At(value = "RETURN", ordinal = 1), method = "placeInWorld", remap = false)
 	private void placeInWorld(ServerLevelAccessor world, BlockPos start, BlockPos size, StructurePlaceSettings settings, RandomSource rng, int i, CallbackInfoReturnable<Boolean> cir)
 	{
-		Level level;
+		ServerLevel level;
 		try
 		{
 			level = world.getLevel();
@@ -85,13 +94,15 @@ public class StructureTemplateMixin
 			Locks.LOGGER.warn(world + "#getLevel threw an error! Skipping lockable placement for this template ");
 			return;
 		}
-		ILockableHandler handler = LocksCapabilities.getHandler(level);
-		if(handler == null)
+		// The lockable constructor allocates its id from the level's handler, so a level without one (the client)
+		// cannot place template locks.
+		if(LocksCapabilities.getHandler(level) == null)
 			return;
-		// Build the lockables now (so RNG consumption and transforms keep their exact timing), then defer
-		// only the handler mutation + packet sync. Without C2ME this runs inline on the server thread and
-		// behavior is unchanged; under C2ME it is deferred to the main thread to keep the handler map safe.
-		List<Lockable> built = new ArrayList<>();
+		// During chunk generation a template is placed once per chunk it intersects, each call limited to that
+		// chunk's writable area (TemplateStructurePiece#postProcess sets the placement bounding box); a null box
+		// means the whole template is placed at once (structure block, /place). Lockables outside the box are
+		// left to the call for the chunk they are in.
+		BoundingBox box = settings.getBoundingBox();
 		for(LockableInfo lkb : this.lockableInfos)
 		{
 			BlockPos pos1 = LocksUtil.transform(lkb.bb.x1, lkb.bb.y1, lkb.bb.z1, settings);
@@ -109,6 +120,16 @@ public class StructureTemplateMixin
 			boolean randomized = LocksConfig.RANDOMIZE_LOADED_LOCKS.get() && !stack.isEmpty();
 			if(!randomized)
 				stack = lkb.stack;
+			// A template whose lock stack did not survive being saved and loaded has nothing to put on the chest.
+			// Storing it anyway would leave an invisible lockable that blocks the chest until the chunk reloads
+			// and drops it ("empty lock stack").
+			if(stack.isEmpty())
+			{
+				LockableInfo.warnEmptyStack(bb);
+				continue;
+			}
+			if(box != null && !box.intersects(bb.toBoundingBox()))
+				continue;
 			// Never hand out the template's own Lock: reusing it would give every placement of this structure —
 			// and the world lock the template was captured from — one shared object and one shared combination.
 			// With randomization off the credential is preserved (existing keys keep working), but the pin order
@@ -117,16 +138,11 @@ public class StructureTemplateMixin
 				? Lock.from(stack)
 				: Lock.generate(lkb.lock.id, lkb.lock.getLength(), lkb.lock.isLocked(), ThreadLocalRandom.current());
 			Transform tr = Transform.fromDirectionAndFace(settings.getRotation().rotate(settings.getMirror().getRotation(lkb.tr.dir).rotate(lkb.tr.dir)), lkb.tr.face, Direction.NORTH);
-			built.add(new Lockable(bb, lock, tr, stack, level));
+			// The lockable is created only if no lockable with this bounding box has been stored yet, because the
+			// call for a neighbouring chunk offers a border-spanning lockable a second time.
+			ItemStack lockStack = stack;
+			ChunkLockWriter.writeOnce(bb, () -> new Lockable(bb, lock, tr, lockStack, level), world, level);
 		}
-		if(built.isEmpty())
-			return;
-		ILockableHandler handlerFinal = handler;
-		LocksThreadUtil.runOnServerThread(level.getServer(), () ->
-		{
-			for(Lockable lkb : built)
-				handlerFinal.add(lkb);
-		});
 	}
 
 	private static final String KEY_LOCKABLES = "Lockables";

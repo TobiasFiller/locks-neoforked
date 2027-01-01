@@ -59,7 +59,7 @@ public final class CarriedLockTransfer
 		ListTag list = new ListTag();
 		for (Lockable lockable : lockables)
 		{
-			list.add(Lockable.toNbt(lockable));
+			list.add(Lockable.toNbt(level.registryAccess(), lockable));
 			handler.remove(lockable.id);
 		}
 
@@ -92,7 +92,7 @@ public final class CarriedLockTransfer
 		Set<Integer> failedIndices = new LinkedHashSet<>();
 		for (int i = 0; i < list.size(); ++i)
 		{
-			Lockable original = Lockable.fromNbt(list.getCompound(i));
+			Lockable original = Lockable.fromNbt(level.registryAccess(), list.getCompound(i));
 			Cuboid6i movedBox = original.bb.offset(placePos.getX() - origin.getX(), placePos.getY() - origin.getY(), placePos.getZ() - origin.getZ());
 			if (!handler.add(movedCopy(original, movedBox)))
 				failedIndices.add(i);

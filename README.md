@@ -122,6 +122,8 @@ Locked chests spawn naturally in structure chests across the **Overworld, the Ne
 
 **Not every chest is locked.** The default **Chest Lock Chance** is 0.7, so roughly three in ten structure chests are left bare — a lock on a crate is meant to be something you come across, not a given. Set it to 1.0 to lock every chest or lower it to leave more of them open.
 
+**Locks in your own structures.** Automatic generation only applies to chests that have a loot table. To ship a lock on any other chest — one you filled yourself, for example — place the lock on the chest and capture the structure with a structure block. The lock is saved together with the structure and is re-created on that chest wherever the structure generates, including when it generates naturally. Enchantments on the lock are kept.
+
 > **Can I make diamond/netherite locks appear only on high-value chests?** Yes — raise the upper **Loot Value Tiers** so only the richest loot reaches them, and raise the lowest threshold so poor chests get no lock. See [Configuration](#high-value-chest-locks-diamondnetherite) for a worked example. Note that the netherite tier additionally only rolls in the End, regardless of loot value.
 >
 > **Can I leave the very best chests unlocked by Locks for another mod?** Yes — set **Maximum Loot Value** in the same section. Values above it get no Locks lock at all, while everything at or below it is generated normally. Default `-1` means no upper limit.

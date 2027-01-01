@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 public class Cuboid6i
 {
@@ -78,6 +79,17 @@ public class Cuboid6i
 	public Cuboid6i intersection(Cuboid6i other)
 	{
 		return new Cuboid6i(Math.max(this.x1, other.x1), Math.max(this.y1, other.y1), Math.max(this.z1, other.z1), Math.min(this.x2, other.x2), Math.min(this.y2, other.y2), Math.min(this.z2, other.z2));
+	}
+
+	/**
+	 * This box as a vanilla {@link BoundingBox}. The two disagree about the far edge: here {@code x2} is
+	 * exclusive (the block at {@code x2} is outside), while a vanilla box includes its maximums, so the
+	 * converted box ends one short of each far edge. Converting without that step would make every box appear
+	 * one block larger than it is.
+	 */
+	public BoundingBox toBoundingBox()
+	{
+		return new BoundingBox(this.x1, this.y1, this.z1, this.x2 - 1, this.y2 - 1, this.z2 - 1);
 	}
 
 	public int length()

@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
  * Geometry of {@link Cuboid6i}. Chunk-span correctness underpins the multi-chunk lock logic: which chunks a
@@ -125,6 +126,43 @@ public class Cuboid6iTest
 		assertTrue(collectPos(box).containsAll(List.of(
 			new BlockPos(4, 64, 9), new BlockPos(4, 65, 9),
 			new BlockPos(5, 64, 9), new BlockPos(5, 65, 9))));
+	}
+
+	@Test
+	void toBoundingBoxEndsOneShortOfTheExclusiveFarEdge()
+	{
+		// A single block becomes a vanilla box covering exactly that block.
+		assertEquals(new BoundingBox(10, -1, 3, 10, -1, 3), new Cuboid6i(new BlockPos(10, -1, 3), new BlockPos(10, -1, 3)).toBoundingBox());
+		// Two blocks along x: the far edge x2 is 12 and exclusive, so the vanilla box ends at block 11.
+		assertEquals(new BoundingBox(10, -1, 3, 11, -1, 3), new Cuboid6i(new BlockPos(10, -1, 3), new BlockPos(11, -1, 3)).toBoundingBox());
+	}
+
+	@Test
+	void borderSpanningBoxIntersectsBothChunksPlacementBoxes()
+	{
+		// A structure template is placed once per chunk it touches, each call limited to that chunk's box.
+		// A lockable straddling the border between chunk 0 and chunk 1 must match BOTH calls: the first one
+		// stores it, the second one recognises it as already stored. Matching only one would leave it in a
+		// single chunk, matching neither would drop it.
+		BoundingBox chunk0 = new BoundingBox(0, 0, 0, 15, 319, 15);
+		BoundingBox chunk1 = new BoundingBox(16, 0, 0, 31, 319, 15);
+		Cuboid6i straddling = new Cuboid6i(new BlockPos(15, 64, 7), new BlockPos(16, 64, 7));
+		assertTrue(chunk0.intersects(straddling.toBoundingBox()));
+		assertTrue(chunk1.intersects(straddling.toBoundingBox()));
+	}
+
+	@Test
+	void boxOfAnotherChunkIsNotOfferedByThisChunk()
+	{
+		// The call for chunk 0 must not offer a lockable that lies wholly in chunk 1; that call will come.
+		BoundingBox chunk0 = new BoundingBox(0, 0, 0, 15, 319, 15);
+		assertFalse(chunk0.intersects(new Cuboid6i(new BlockPos(16, 64, 7), new BlockPos(17, 64, 7)).toBoundingBox()));
+		// Ending exactly on the border still belongs to chunk 0 alone: the far edge 16 is exclusive, so the
+		// converted vanilla box ends at block 15 and does not reach into chunk 1.
+		BoundingBox endsOnBorder = new Cuboid6i(new BlockPos(14, 64, 7), new BlockPos(15, 64, 7)).toBoundingBox();
+		assertEquals(15, endsOnBorder.maxX());
+		assertTrue(chunk0.intersects(endsOnBorder));
+		assertFalse(new BoundingBox(16, 0, 0, 31, 319, 15).intersects(endsOnBorder));
 	}
 
 	// Helper: BlockPos.betweenClosed reuses one mutable cursor, so positions must be copied to be kept.

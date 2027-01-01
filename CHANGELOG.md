@@ -7,6 +7,31 @@
 - **Fixed lock sounds being heard far from the lock.** Every sound event in `LocksSoundEvents` used `createVariableRangeEvent`, the legacy 1.21.1 system whose broadcast radius scales with playback volume, and `sounds.json` omitted `attenuation_distance` (default 16). Together that meant lock clicks, rattles and pin attempts were sent at full volume up to 16 blocks away with no falloff, and any volume boost could widen the radius further. All seven events now use `SoundEvent.createFixedRangeEvent` with an 8-block hard ceiling, and every sound entry sets `attenuation_distance: 4` so they fade out before reaching that ceiling.
 - **Quiet Hand no longer changes the sound's reach.** With a fixed range, lowering the wrong-pin volume only makes it quieter; it cannot push the broadcast radius around.
 
+### Locks saved inside a structure generate again
+
+- **Fixed locks that were saved inside a structure never appearing when that structure generates naturally.** Reported as *"I'm adding locks to structure chests (not loot chests), but when I let them generate naturally, the locks disappear."* Only a chest with a loot table receives a generated lock on its own, so a chest you lock by hand and then capture with a structure block is the way to ship a lock on any other chest — and exactly those locks went missing. Loading the same structure by hand (the structure block's **LOAD** button, or `/place`) did show the lock, because that places the structure into terrain that is already loaded.
+- **Cause.** A structure is placed while its chunk is still being generated, on a background thread. The lock was handed to the same routine that stores a lock a player places, and that routine only accepts chunks that are completely loaded, so it silently refused the lock — every time. Locks on generated loot chests were never affected: they are queued together with the chunk and stored once the chunk is finished. Locks saved in a structure now take that same route.
+- A structure that spans several chunks stores each of its locks exactly once, and a lock on a chest right on a chunk border is stored in both of those chunks.
+- **A lock with enchantments can now be saved in a structure.** Lock items can be enchanted, but the lock inside a saved structure was written and read back without access to the game's registries, and in Minecraft 1.21 an enchantment can only be resolved through them. Such a lock came back without its lock item, and nothing was placed. Saving and loading now use the registries the game already provides. A structure entry whose lock item is missing is skipped with a one-time warning instead of leaving an invisible lock that blocks the chest until the chunk is reloaded.
+
+### Wind charges no longer open locked blocks
+
+- **Fixed a wind charge opening a locked door.** Throwing a wind charge at a locked door swung it open while the lock itself stayed locked, so the door could be opened without a key or a lock pick. A wind charge triggers certain blocks directly — doors, trapdoors, fence gates, buttons, levers, bells and candles — on a path that never asks the lock for permission.
+- **Locked blocks are now skipped when a wind charge triggers blocks.** This covers every kind of block a wind charge can activate, including ones from other mods.
+- **Other explosions are unchanged.** TNT, creepers and everything else that destroys blocks still go through the existing explosion protection for locked blocks.
+
+### Worn lock picks can be combined
+
+- **Two worn lock picks of the same kind can now be combined into one.** A lock pick keeps track of its wear separately from ordinary item durability, so the usual ways of repairing a damaged tool — the crafting grid and the grindstone — did not work on it, and a worn pick simply had to be used until it broke. Worn picks can now be combined like damaged tools.
+- **How it works:** put two worn picks of the same kind in a crafting grid, or on a grindstone. The result is a single pick with the remaining durability of both, plus a 5% bonus of its maximum, capped at that maximum — the same formula Minecraft uses to repair tools.
+- **Only worn picks qualify.** As with tools, two undamaged picks have nothing to gain, so they do not combine.
+- **Stacks are handled one pair at a time.** A stack of worn picks can be combined again and again, and the grindstone takes exactly one pick from each side.
+- **Enchantments are lost, curses stay.** As on a grindstone, combining removes every enchantment except curses; the curses of both picks carry over. A custom name and other details of the first pick are kept.
+
+### Release
+
+- **Each release is now also published to Modrinth**, next to GitHub Releases and CurseForge. The separate build workflow that ran on every push has been removed; releases are built and published by the release workflow.
+
 ## 1.8.3
 
 ### Clean dedicated-server shutdown

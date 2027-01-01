@@ -78,7 +78,7 @@ public class LockableStorage implements ILockableStorage
 		synchronized(this.mutex)
 		{
 			for(Lockable lkb : this.lockables.values())
-				list.add(Lockable.toNbt(lkb));
+				list.add(Lockable.toNbt(provider, lkb));
 		}
 		return list;
 	}
@@ -101,7 +101,9 @@ public class LockableStorage implements ILockableStorage
 				int id = Lockable.idFromNbt(nbt1);
 				try
 				{
-					Lockable lkb = Lockable.fromNbt(nbt1);
+				// The provider is the level's registry access (NeoForge passes it for chunk attachments): the lock
+				// stack can carry enchantments, which are a data-driven registry an empty access cannot decode.
+				Lockable lkb = Lockable.fromNbt(provider, nbt1);
 					if(lkb.bb.volume() <= 0)
 					{
 						Locks.LOGGER.warn("Skipping lockable {} in chunk {}: non-positive bounding box volume", id, this.chunk.getPos());
